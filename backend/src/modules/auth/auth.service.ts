@@ -26,6 +26,7 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({
       where: { email: email.toLowerCase() },
       include: { profile: true },
+      omit: { passwordHash: false },
     });
 
     if (!user || !user.isActive) {
@@ -95,6 +96,7 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: { profile: true },
+      omit: { refreshToken: false },
     });
 
     if (!user || !user.isActive || !user.refreshToken) {
