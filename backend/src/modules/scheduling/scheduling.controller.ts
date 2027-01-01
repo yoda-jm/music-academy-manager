@@ -13,7 +13,8 @@ import { UpdateSessionDto } from './dto/scheduling.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
-import { Role } from '@prisma/client';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Role, User } from '@prisma/client';
 
 @ApiTags('scheduling')
 @ApiBearerAuth('JWT-auth')
@@ -23,20 +24,21 @@ export class SchedulingController {
   constructor(private readonly schedulingService: SchedulingService) {}
 
   @Get('calendar')
-  @ApiOperation({ summary: 'Get all sessions for a date range (calendar view)' })
+  @ApiOperation({ summary: 'Get sessions for a date range (calendar view); parents and students only get their own' })
   @ApiQuery({ name: 'start', required: true, type: String })
   @ApiQuery({ name: 'end', required: true, type: String })
   @ApiQuery({ name: 'teacherId', required: false })
   @ApiQuery({ name: 'roomId', required: false })
   @ApiQuery({ name: 'studentId', required: false })
   async getCalendar(
+    @CurrentUser() user: User,
     @Query('start') start: string,
     @Query('end') end: string,
     @Query('teacherId') teacherId?: string,
     @Query('roomId') roomId?: string,
     @Query('studentId') studentId?: string,
   ) {
-    return this.schedulingService.getCalendar(new Date(start), new Date(end), { teacherId, roomId, studentId });
+    return this.schedulingService.getCalendar(new Date(start), new Date(end), { teacherId, roomId, studentId }, user);
   }
 
   @Get('sessions/:id')

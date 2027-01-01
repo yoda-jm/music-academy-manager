@@ -18,6 +18,7 @@ import {
   GenerateInvoicesDto,
 } from './dto/billing.dto';
 import { Decimal } from '@prisma/client/runtime/library';
+import { childRanks, discountItem } from './discounts.util';
 
 @Injectable()
 export class BillingService {
@@ -293,7 +294,7 @@ export class BillingService {
         student: {
           include: {
             user: { include: { profile: true } },
-            family: true,
+            family: { include: { members: true } },
           },
         },
         course: {
@@ -301,6 +302,11 @@ export class BillingService {
         },
       },
     });
+
+    const [familyRules, categoryRules] = await Promise.all([
+      this.prisma.familyDiscountRule.findMany(),
+      this.prisma.instrumentCategoryDiscount.findMany(),
+    ]);
 
     // Group enrollments by family (or student if no family)
     const groups = new Map<string, typeof enrollments>();
@@ -318,6 +324,9 @@ export class BillingService {
     await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       for (const [key, groupEnrollments] of groups.entries()) {
         const items: any[] = [];
+        const discountLines: string[] = [];
+        let discount = 0;
+        const ranks = childRanks(groupEnrollments);
 
         for (const enrollment of groupEnrollments) {
           // Count completed sessions in period
@@ -378,10 +387,27 @@ export class BillingService {
               total: unitPrice * quantity,
               courseId: enrollment.courseId,
             });
+
+            const applied = discountItem({
+              amount: unitPrice * quantity,
+              course,
+              childRank: ranks.get(enrollment.studentId),
+              familyRules,
+              categoryRules,
+            });
+            if (applied.amount > 0) {
+              const profile = enrollment.student.user.profile;
+              const who = profile ? `${profile.firstName} ${profile.lastName}, ` : '';
+              discount += applied.amount;
+              discountLines.push(
+                `${who}${course.name}: ${applied.names.join(', ')} (-${applied.amount.toFixed(2)})`,
+              );
+            }
           }
         }
 
         if (items.length === 0) continue;
+        discount = Math.round(discount * 100) / 100;
 
         const subtotal = items.reduce((sum, item) => sum + item.total, 0);
         const invoiceNumber = await this.generateInvoiceNumber(tx);
@@ -399,8 +425,9 @@ export class BillingService {
             dueDate: new Date(dto.dueDate),
             status: 'DRAFT',
             subtotal,
-            discount: 0,
-            total: subtotal,
+            discount,
+            total: subtotal - discount,
+            notes: discountLines.length ? `Discounts: ${discountLines.join('; ')}` : undefined,
             items: { create: items },
           },
           include: { items: true },
