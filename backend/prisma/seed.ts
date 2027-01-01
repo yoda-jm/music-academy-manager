@@ -390,9 +390,9 @@ async function main() {
     { key: 'C08', name: 'Violon individuel — Avancé', type: CourseType.PRIVATE_LESSON, teacherId: T.leblanc, roomId: R['Salle Cordes'], instrId: I['Violon'], maxStudents: 1, duration: 45, day: 5, hour: 14, min: 0, price: 680 },
     { key: 'C09', name: 'Alto individuel', type: CourseType.PRIVATE_LESSON, teacherId: T.leblanc, roomId: R['Salle Cordes'], instrId: I['Alto'], maxStudents: 1, duration: 30, day: 6, hour: 10, min: 30, price: 680 },
     // C10-C12 Cuivres
-    { key: 'C10', name: 'Trompette individuel', type: CourseType.PRIVATE_LESSON, teacherId: T.durand, roomId: R['Salle Cuivres'], instrId: I['Trompette'], maxStudents: 1, duration: 30, day: 1, hour: 16, min: 0, price: 578 },
-    { key: 'C11', name: 'Trombone individuel', type: CourseType.PRIVATE_LESSON, teacherId: T.durand, roomId: R['Salle Cuivres'], instrId: I['Trombone'], maxStudents: 1, duration: 30, day: 2, hour: 17, min: 0, price: 578 },
-    { key: 'C12', name: 'Cor individuel', type: CourseType.PRIVATE_LESSON, teacherId: T.durand, roomId: R['Salle Cuivres'], instrId: I['Cor'], maxStudents: 1, duration: 30, day: 3, hour: 17, min: 0, price: 578 },
+    { key: 'C10', name: 'Trompette individuel', type: CourseType.PRIVATE_LESSON, teacherId: T.durand, roomId: R['Salle Cuivres'], instrId: I['Trompette'], maxStudents: 1, duration: 30, day: 1, hour: 16, min: 0, price: 680 },
+    { key: 'C11', name: 'Trombone individuel', type: CourseType.PRIVATE_LESSON, teacherId: T.durand, roomId: R['Salle Cuivres'], instrId: I['Trombone'], maxStudents: 1, duration: 30, day: 2, hour: 17, min: 0, price: 680 },
+    { key: 'C12', name: 'Cor individuel', type: CourseType.PRIVATE_LESSON, teacherId: T.durand, roomId: R['Salle Cuivres'], instrId: I['Cor'], maxStudents: 1, duration: 30, day: 3, hour: 17, min: 0, price: 680 },
     // C13 Flûte
     { key: 'C13', name: 'Flûte traversière individuel', type: CourseType.PRIVATE_LESSON, teacherId: T.petit_i, roomId: R['Salle Vents'], instrId: I['Flûte traversière'], maxStudents: 1, duration: 30, day: 2, hour: 10, min: 0, price: 680 },
     // C14-C15 Percussion
@@ -1136,7 +1136,7 @@ async function main() {
   // 13. Invoices
   // ─────────────────────────────────────────────
   let invoiceNumber = 1;
-  const familiesForInvoice = await prisma.family.findMany({ include: { students: { include: { enrollments: { include: { course: true } } } } } });
+  const familiesForInvoice = await prisma.family.findMany({ include: { students: { include: { enrollments: { include: { course: { include: { instrument: true } } } } } } } });
 
   for (const family of familiesForInvoice) {
     if (family.students.length === 0) continue;
@@ -1159,7 +1159,8 @@ async function main() {
           let price = Number(course.priceYearly ?? 0);
           if (price === 0) continue;
           const semPrice = price / 2;
-          const discounted = semPrice * (1 - discount);
+          const brass = course.type === 'PRIVATE_LESSON' && course.instrument?.category === 'Cuivres' ? 0.15 : 0;
+          const discounted = semPrice * (1 - brass) * (1 - discount);
           subtotal += discounted;
           items.push({
             description: `${course.name} — ${family.students.length > 1 && childIdx > 0 ? `${Math.round(discount * 100)}% réduction fratrie` : 'tarif normal'}`,

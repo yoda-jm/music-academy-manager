@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { UpdateSessionDto } from './dto/scheduling.dto';
 
@@ -16,12 +17,18 @@ export class SchedulingService {
     startDate: Date,
     endDate: Date,
     filters?: { teacherId?: string; roomId?: string; studentId?: string },
+    user?: { id: string; role: Role },
   ) {
-    const courseFilter: any = {};
+    const ownStudents = user ? this.ownStudents(user) : undefined;
+
+    const courseFilter: Prisma.CourseWhereInput = {};
     if (filters?.teacherId) courseFilter.teacherId = filters.teacherId;
     if (filters?.roomId) courseFilter.roomId = filters.roomId;
     if (filters?.studentId) {
       courseFilter.enrollments = { some: { studentId: filters.studentId, status: 'ACTIVE' } };
+    }
+    if (ownStudents) {
+      courseFilter.AND = { enrollments: { some: { student: ownStudents, status: 'ACTIVE' } } };
     }
 
     const sessions = await this.prisma.courseSession.findMany({
@@ -36,7 +43,7 @@ export class SchedulingService {
             room: true,
             instrument: true,
             enrollments: {
-              where: { status: 'ACTIVE' },
+              where: { status: 'ACTIVE', student: ownStudents },
               include: {
                 student: { include: { user: { include: { profile: true } } } },
               },
@@ -44,6 +51,7 @@ export class SchedulingService {
           },
         },
         attendance: {
+          where: { student: ownStudents },
           include: {
             student: { include: { user: { include: { profile: true } } } },
           },
@@ -53,6 +61,15 @@ export class SchedulingService {
     });
 
     return sessions;
+  }
+
+  /** The students a parent or a student may see: their family's, or themselves. Staff see everyone. */
+  private ownStudents(user: { id: string; role: Role }): Prisma.StudentWhereInput | undefined {
+    if (user.role === Role.STUDENT) return { userId: user.id };
+    if (user.role === Role.PARENT) {
+      return { OR: [{ userId: user.id }, { family: { members: { some: { userId: user.id } } } }] };
+    }
+    return undefined;
   }
 
   async getSession(id: string) {
