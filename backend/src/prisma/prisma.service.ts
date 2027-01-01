@@ -7,6 +7,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
   constructor() {
     super({
+      // never read by default, so they cannot end up in a response: the auth service asks for them
+      omit: { user: { passwordHash: true, refreshToken: true } },
       log: [
         { emit: 'stdout', level: 'query' },
         { emit: 'stdout', level: 'info' },
